@@ -110,6 +110,20 @@ let html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 if (!html.includes("manifest.webmanifest")) html = html.replace("</title>", "</title>" + HEAD_INJECT);
 if (!html.includes("navigator.serviceWorker.register")) html = html.replace("</body>", SW_REGISTER + "</body>");
 
+// AI Key 注入：优先环境变量（GitHub Actions Secret），其次本地 dashscope-key.txt。
+// 有 key 就直连百炼（线上可识别）；没有就退回演示模式（假数据），不会报错。
+const KEY_FILE = path.join(ROOT, "dashscope-key.txt");
+const AI_KEY = (process.env.DASHSCOPE_API_KEY ||
+  (fs.existsSync(KEY_FILE) ? fs.readFileSync(KEY_FILE, "utf8") : "")).trim();
+
+if (AI_KEY && !/<script>window\.__AI_KEY=/.test(html)) {
+  html = html.replace("</head>", `<script>window.__AI_KEY=${JSON.stringify(AI_KEY)}</script>\n</head>`);
+  console.log("  AI 识别    直连百炼（key 已注入）");
+} else if (!AI_KEY) {
+  html = html.replace(/mock:\s*false/, "mock: true");
+  console.log("  AI 识别    演示模式（没找到 key）");
+}
+
 fs.writeFileSync(path.join(DIST, "index.html"), html);
 fs.writeFileSync(path.join(DIST, "manifest.webmanifest"), JSON.stringify(MANIFEST, null, 2));
 fs.writeFileSync(path.join(DIST, "sw.js"), SW);
